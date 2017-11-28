@@ -100,4 +100,4 @@ func (v AttributeValue) integer() (int64, error) {
 }
 ```
 
-To define `newInvalidIntegerStringCastError` function you need to modify errors.yaml file with new `invalidIntegerStringCastError` error descriptor and call `go generate` to create related golang code.
+Functions `new*Error` are automatically generated from errors descriptors in errors.yaml file. Error descriptor `invalidIntegerStringCastError` should be defined to get `newInvalidIntegerStringCastError` function in errors.go file (by `go generate` command).
