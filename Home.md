@@ -13,8 +13,5 @@ Themis represents a set of tools for managing and enforcing security policies al
 
 Themis design is inspired by eXtensible Access Control Markup Language (XACML) **[XACML-V3.0]**.
 
-# Policy Decision Point
-Policy Decision Point or PDP (according to **[XACML-V3.0]**) is an entity that evaluates applicable policy and renders an authorization decision. Themis provides PDP as a golang package.
-
 # PDPServer
 PDP server allows to run and control PDP. Additionally the server provides endpoint for healthcheck and supports OpenZipkin tracing.
