@@ -1,1 +1,1 @@
-Policy Decision Point or PDP (according to **[XACML-V3.0]**) is an entity that evaluates applicable policy and renders an authorization decision. Themis provides PDP as a golang package.
+Policy Decision Point or PDP (according to **[XACML-V3.0]**) is an entity that evaluates applicable policy and renders an authorization decision. Themis provides PDP as a golang package. GoDoc for the package can be found [here](https://godoc.org/github.com/infobloxopen/themis/pdp).
