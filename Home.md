@@ -18,6 +18,3 @@ Policy Decision Point or PDP (according to **[XACML-V3.0]**) is an entity that e
 
 # PDPServer
 PDP server allows to run and control PDP. Additionally the server provides endpoint for healthcheck and supports OpenZipkin tracing.
-
-# References
-**[XACML-V3.0]** *eXtensible Access Control Markup Language (XACML) Version 3.0.* 22 January 2013. OASIS Standard. http://docs.oasis-open.org/xacml/3.0/xacml-3.0-core-spec-os-en.html.
