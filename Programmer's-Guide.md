@@ -100,4 +100,4 @@ func (v AttributeValue) integer() (int64, error) {
 }
 ```
 
-Functions `new*Error` are automatically generated from errors descriptors in errors.yaml file. Error descriptor `invalidIntegerStringCastError` should be defined to get `newInvalidIntegerStringCastError` function in errors.go file (by `go generate` command).
+Functions `new*Error` are automatically generated from error descriptors in errors.yaml file. Error descriptor `invalidIntegerStringCastError` should be defined to get `newInvalidIntegerStringCastError` function in errors.go file (by `go generate` command).
