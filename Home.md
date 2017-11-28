@@ -12,3 +12,6 @@ Themis represents a set of tools for managing and enforcing security policies al
   - **egen** - error processing code generator.
 
 Themis design is inspired by eXtensible Access Control Markup Language (XACML) **[XACML-V3.0]**.
+
+# Programmer's Guide
+[The guide](https://github.com/infobloxopen/themis/wiki/Programmer's-Guide) introduces to the general architecture of Themis codebase and describes how to extend it with new features.
