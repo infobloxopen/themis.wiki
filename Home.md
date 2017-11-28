@@ -12,6 +12,3 @@ Themis represents a set of tools for managing and enforcing security policies al
   - **egen** - error processing code generator.
 
 Themis design is inspired by eXtensible Access Control Markup Language (XACML) **[XACML-V3.0]**.
-
-# PDPServer
-PDP server allows to run and control PDP. Additionally the server provides endpoint for healthcheck and supports OpenZipkin tracing.
