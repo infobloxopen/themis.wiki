@@ -30,3 +30,74 @@ var (
 ```
 
 Position of name in `TypeNames` array should be the same as position of `Type*` constant. PDP automatically fills `TypeKeys` array with all lowercase versions of type names and `TypeIDs` map with mapping of the lowercase type identifiers to `Type*` constants.
+
+### Values of New Type
+PDP stores attributes using `AttributeValue` structure. The structure can be created from native golang value, native can be obtained back from the structure and the structure supports bunch of other operations which bound to related native type. To make `AttributeValue` aware of new integer type we need to define related native type. Lets take `int64` for example. Having this binding we need:
+* to define `MakeIntegerValue` function which takes `int64` value and creates instances of `AttributeValue` structure;
+* to add related case to `MakeValueFromString` function;
+* to add related case to `Serialize` method of `AttributeValue` structure;
+* to add related case to `describe` method of `AttributeValue` structure;
+* to add `integer` method to `AttributeValue` structure;
+
+```go
+// MakeIntegerValue creates instance of integer attribute value.
+func MakeIntegerValue(v int64) AttributeValue {
+    return AttributeValue{
+        t: TypeInteger,
+        v: v}
+}
+
+// MakeValueFromString creates instance of attribute value by given type and
+// string representation. The function performs necessary validation.
+// No covertion defined for undefined type and collection types.
+func MakeValueFromString(t int, s string) (AttributeValue, error) {
+    switch t {
+    ...
+    case TypeInteger:
+        n, err := strconv.ParseInt(s, 0, 64)
+        if err != nil {
+            return undefinedValue, newInvalidIntegerStringCastError(s, err)
+        }
+
+        return MakeIntegerValue(n), nil
+    ...
+    }
+
+    return undefinedValue, newUnknownTypeStringCastError(t)
+}
+
+// Serialize converts attribute value to its string representation.
+// No conversion defined for undefined value.
+func (v AttributeValue) Serialize() (string, error) {
+    switch v.t {
+    ...
+    case TypeInteger:
+        return strconv.FormatInt(v.v.(int64), 10), nil
+    ...
+    }
+
+    return "", newUnknownTypeSerializationError(v.t)
+}
+
+func (v AttributeValue) describe() string {
+    switch v.t {
+    ...
+    case TypeInteger:
+        return strconv.FormatInt(v.v.(int64), 10)
+    ...
+    }
+
+    return "val(unknown type)"
+}
+
+func (v AttributeValue) integer() (int64, error) {
+    err := v.typeCheck(TypeInteger)
+    if err != nil {
+        return 0, err
+    }
+
+    return v.v.(int64), nil
+}
+```
+
+To define `newInvalidIntegerStringCastError` function you need to modify errors.yaml file with new `invalidIntegerStringCastError` error descriptor and call `go generate` to create related golang code.
