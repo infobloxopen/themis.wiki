@@ -1,6 +1,6 @@
 # Themis
 Themis represents a set of tools for managing and enforcing security policies along with framework to create such tools:
-- **pdp** - Policy Decision Point (core component of Themis);
+- **[pdp](https://github.com/infobloxopen/themis/wiki/Policy-Decision-Point)** - Policy Decision Point (core component of Themis);
 - **pdpserver** - standalone application server which runs PDP;
 - **proto**, **pdp-service**, **pdp-control** - gRPC protocol definitions and implementations;
 - **pep** - golang client package for "service" protocol (Policy Enforcement Point or PEP);
