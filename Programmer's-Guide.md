@@ -206,3 +206,84 @@ func (ctx context) unmarshalValueByType(t int, d *json.Decoder) (pdp.AttributeVa
     return pdp.AttributeValue{}, newNotImplementedValueTypeError(t)
 }
 ```
+
+### Using New Type Values in Content
+The last step is to make content handlers and JCON parser aware of new type values. For content processing you need to update type checker and getter in content.go file:
+```go
+func (c *ContentItem) typeCheck(path []AttributeValue, v interface{}) (ContentSubItem, error) {
+    ...
+    switch c.t {
+    default:
+        return nil, newUnknownContentItemResultTypeError(c.t)
+    ...
+    case TypeInteger:
+        if _, ok := subItem.value.(int64); !ok {
+            return nil, newInvalidContentValueTypeError(subItem.value, TypeInteger)
+        }
+
+    ...
+    }
+
+    return subItem, nil
+}
+...
+func (v ContentValue) getValue(key AttributeValue, t int) (AttributeValue, error) {
+    switch t {
+    ...
+    case TypeInteger:
+        return MakeIntegerValue(v.value.(int64)), nil
+
+    ...
+    }
+
+    panic(fmt.Errorf("can't convert to value of unknown type with index %d", t))
+}
+```
+
+JCON parser requires unmarshaller for value of new type (jcon/item.go file):
+```go
+func (c *contentItem) unmarshalValue(d *json.Decoder) (interface{}, error) {
+    switch c.t {
+    ...
+    case pdp.TypeInteger:
+        x, err := jparser.GetNumber(d, "value")
+        if err != nil {
+            return nil, err
+        }
+
+        if x < -9007199254740992 || x > 9007199254740992 {
+            return nil, newIntegerOverflowError(x)
+        }
+
+        return int64(x), nil
+
+    ...
+    }
+
+    return nil, newInvalidContentItemTypeError(c.t)
+}
+```
+
+Here again we use GetNumber helper for json and check for integer overflow. Similar code is needed for JCON postprocessor (jcon/postprocessor.go - works with data when type information becomes available after content data):
+```go
+func (c *contentItem) ppValue(v interface{}) (interface{}, error) {
+    switch c.t {
+    ...
+    case pdp.TypeInteger:
+        x, ok := v.(float64)
+        if !ok {
+            return nil, newNumberCastError(v, "value")
+        }
+
+        if x < -9007199254740992 || x > 9007199254740992 {
+            return nil, newIntegerOverflowError(x)
+        }
+
+        return int64(x), nil
+
+    ...
+    }
+
+    return nil, newInvalidContentItemTypeError(c.t)
+}
+```
