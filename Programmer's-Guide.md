@@ -186,7 +186,7 @@ func (ctx context) unmarshalIntegerValue(d *json.Decoder) (pdp.AttributeValue, e
     }
 
     if x < -9007199254740992 || x > 9007199254740992 {
-        return pdp.AttributeValue{}, newIntegerOverflowError(x, "value of integer type")
+        return pdp.AttributeValue{}, newIntegerOverflowError(x)
     }
 
     return pdp.MakeIntegerValue(int64(x)), nil
