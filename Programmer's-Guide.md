@@ -4,7 +4,14 @@ It is an introduction to the general architecture of Themis codebase and describ
 The section describes how to extend Themis with custom features like types, functions, algorithms and selectors.
 
 ## Adding New Type
-Themis provides a number of attribute types like **boolean**, **string** and so on. A type gathers information about possible attribute processing. The information is embedded in various places of PDP sourcecode. This section shows all the places which need modifications to add new type. **integer** type is used here as an example of new type.
+Themis provides a number of attribute types like **boolean**, **string** and so on. A type gathers information about possible attribute processing. The information is embedded in various places of PDP sourcecode. This section shows all the places which need modifications to add new type:
+* type identification;
+* value of the type;
+* parsing type value in YAST and JAST;
+* parsing type value in JCON;
+* usage type value in content.
+
+As an example of new type we are adding **integer** type here.
 
 ### Type Constants
 First of all one need to add `Type*` constant and name of new type to attribute.go file:
@@ -287,3 +294,11 @@ func (c *contentItem) ppValue(v interface{}) (interface{}, error) {
     return nil, newInvalidContentItemTypeError(c.t)
 }
 ```
+
+### Special Cases
+Changes listed above allow to introduce new type to PDP. However there are several special cases which requires more specific changes:
+* collection - type which can be built similarly to ordinary types on top of existing type (for example `Set of Networks` or `List of Strings`);
+* types in algorithms - for example `String` or `List of Strings` with mapper;
+* key types in content - for example `String`, `Address` or `Domain`.
+
+Lets consider types in algorithms. Policy set, policy or rule identifier is a string. Any algorithm (like mapper) which uses string expression to locate particular policy requires very specific checks to be sure that result of embedded expression can be translated to the identifier. Later we can add for example enumration type which is based on some integer type however each value of the enumeration has name and can be used as identifier in mapper expression. In the case mapper requires specific to the enumeration implementation changes to be able to work with it.
