@@ -115,14 +115,14 @@ func (ctx context) validateInteger(v interface{}, desc string) (int64, boundErro
 
     case uint64:
         if v > math.MaxInt64 {
-            return 0, newIntegerOverflowError(v, desc)
+            return 0, newUint64OverflowIntegerError(v, desc)
         }
 
         return int64(v), nil
 
     case float64:
         if v < -9007199254740992 || v > 9007199254740992 {
-            return 0, newIntegerOverflowError(v, desc)
+            return 0, newFloat64OverflowIntegerError(v, desc)
         }
 
         return int64(v), nil
@@ -131,7 +131,7 @@ func (ctx context) validateInteger(v interface{}, desc string) (int64, boundErro
     return 0, newIntegerError(v, desc)
 }
 ```
-Here again integerOverflowError and integerError descriptors should be defined in errors.yaml. Note that 2^53= 9007199254740992 is maximal integer which can be precisely represented as float64 (because float64 has exactly 53 bits for significand). Bigger integers can be represented with increasing precision loss from +/-1 for 2^53+1 to +/- 512 for MaxInt64 - 512. Numbers MaxInt64 - 511 and higher overflow int64 making it negative.
+Here again uint64OverflowIntegerError, float64OverflowIntegerError and integerError descriptors should be defined in errors.yaml. Note that 2^53= 9007199254740992 is maximal integer which can be precisely represented as float64 (because float64 has exactly 53 bits for significand). Bigger integers can be represented with increasing precision loss from +/-1 for 2^53+1 to +/- 512 for MaxInt64 - 512. Numbers MaxInt64 - 511 and higher overflow int64 making it negative.
 
 With the helper method unmarshaller for integer can be defined as following in ast/yast/value.go file:
 ```go
