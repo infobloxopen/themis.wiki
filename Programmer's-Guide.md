@@ -101,3 +101,108 @@ func (v AttributeValue) integer() (int64, error) {
 ```
 
 Functions `new*Error` are automatically generated from error descriptors in errors.yaml file. Error descriptor `invalidIntegerStringCastError` should be defined to get `newInvalidIntegerStringCastError` function in errors.go file (by `go generate` command).
+
+### Parsing New Type Values from YAST and JAST
+Changes above introduce new type and values of the type to PDP. But we still need to make it accessible in policy files. YAST and JAST packages which are responsible for policy parsing contains special functions to parse immediate values. YAST contains the code at ast/yast/value.go file. As YAML has YAML native integer representation we also need to add specific method to get the value for our example with integer. This helper function should be added to ast/yast/context.go. YAML library can return numeric value as golang int, int64, uint64 or float64. To process all the cases following method can be added:
+```go
+func (ctx context) validateInteger(v interface{}, desc string) (int64, boundError) {
+    switch v := v.(type) {
+    case int:
+        return int64(v), nil
+
+    case int64:
+        return v, nil
+
+    case uint64:
+        if v > math.MaxInt64 {
+            return 0, newIntegerOverflowError(v, desc)
+        }
+
+        return int64(v), nil
+
+    case float64:
+        if v < -9007199254740992 || v > 9007199254740992 {
+            return 0, newIntegerOverflowError(v, desc)
+        }
+
+        return int64(v), nil
+    }
+
+    return 0, newIntegerError(v, desc)
+}
+```
+Here again integerOverflowError and integerError descriptors should be defined in errors.yaml. Note that 2^53= 9007199254740992 is maximal integer which can be precisely represented as float64 (because float64 has exactly 53 bits for significand). Bigger integers can be represented with increasing precision loss from +/-1 for 2^53+1 to +/- 512 for MaxInt64 - 512. Numbers MaxInt64 - 511 and higher overflow int64 making it negative.
+
+With the helper method unmarshaller for integer can be defined as following in ast/yast/value.go file:
+```go
+func (ctx context) unmarshalIntegerValue(v interface{}) (pdp.AttributeValue, boundError) {
+    n, err := ctx.validateInteger(v, "value of integer type")
+    if err != nil {
+        return pdp.AttributeValue{}, err
+    }
+
+    return pdp.MakeIntegerValue(n)
+}
+```
+
+Now complete set of value unmarshallers:
+```go
+func (ctx context) unmarshalValueByType(t int, v interface{}) (pdp.AttributeValue, boundError) {
+    switch t {
+    ...
+    case pdp.TypeInteger:
+        return ctx.unmarshalIntegerValue(v)
+
+    ...
+    }
+
+    return pdp.AttributeValue{}, newNotImplementedValueTypeError(t)
+}
+```
+
+For JAST parser we need as well to add helper method now to jparser/helpers.go file:
+```go
+// GetNumber unmarshals number from JSON byte stream.
+func GetNumber(d *json.Decoder, desc string) (float64, error) {
+    t, err := d.Token()
+    if err != nil {
+        return 0, err
+    }
+
+    n, ok := t.(float64)
+    if !ok {
+        return 0, newNumberCastError(t, desc)
+    }
+
+    return n, nil
+}
+```
+As golang encoding/json package represents any number as float64 we make only that type assertion here. With the helper we can put JAST unmarshaller to ast/jast/value.go:
+```go
+func (ctx context) unmarshalIntegerValue(d *json.Decoder) (pdp.AttributeValue, error) {
+    x, err := jparser.GetNumber(d, "value of integer type")
+    if err != nil {
+        return pdp.AttributeValue{}, err
+    }
+
+    if x < -9007199254740992 || x > 9007199254740992 {
+        return pdp.AttributeValue{}, newIntegerOverflowError(x, "value of integer type")
+    }
+
+    return pdp.MakeIntegerValue(int64(x)), nil
+}
+```
+And call it:
+```go
+func (ctx context) unmarshalValueByType(t int, d *json.Decoder) (pdp.AttributeValue, error) {
+    switch t {
+    ...
+    case pdp.TypeInteger:
+        return ctx.unmarshalIntegerValue(d)
+
+    ...
+    }
+
+    return pdp.AttributeValue{}, newNotImplementedValueTypeError(t)
+}
+```
