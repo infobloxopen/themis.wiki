@@ -141,7 +141,7 @@ func (ctx context) unmarshalIntegerValue(v interface{}) (pdp.AttributeValue, bou
         return pdp.AttributeValue{}, err
     }
 
-    return pdp.MakeIntegerValue(n)
+    return pdp.MakeIntegerValue(n), nil
 }
 ```
 
