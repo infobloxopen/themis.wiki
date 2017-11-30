@@ -9,7 +9,8 @@ Themis provides a number of attribute types like **boolean**, **string** and so 
 * value of the type;
 * parsing type value in YAST and JAST;
 * parsing type value in JCON;
-* usage type value in content.
+* usage type value in content;
+* marshaller and unmarshaller for PEP.
 
 As an example of new type we are adding **integer** type here.
 
@@ -292,6 +293,148 @@ func (c *contentItem) ppValue(v interface{}) (interface{}, error) {
     }
 
     return nil, newInvalidContentItemTypeError(c.t)
+}
+```
+
+### PEP
+Policy Enforcement Point also need to know how to work with new type. For that purpose we'll add integer marshaller and unmarshaller to pep package.
+
+Let's start with marshaller in marshal.go file:
+```go
+func intMarshaller(v reflect.Value) (string, string, error) {
+    var s string
+    switch v.Kind() {
+    default:
+        panic(fmt.Errorf("expected any integer value but got %q (%s)", v.Type().Name(), v.String()))
+
+    case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+        s = strconv.FormatInt(v.Int(), 10)
+
+    case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+        n := v.Uint()
+        if n > math.MaxInt64 {
+            return "", "", ErrorIntegerOverflow
+        }
+
+        s = strconv.FormatUint(n, 10)
+    }
+
+    return s, "integer", nil
+}
+```
+
+Implementation requires `ErrorIntegerOverflow` to be defined. In the same file we can add:
+```go
+var (
+    ...
+    // ErrorIntegerOverflow indicates that input structure contains integer
+    // which doesn't fit to int64.
+    ErrorIntegerOverflow = errors.New("integer overflow")
+)
+```
+
+The marshaller should be registered in `marshallersByKind` for untagged structures and `marshallersByTag` for structures with tags. Later also required PDP type to internal type mapping.
+```go
+var (
+    ...
+    marshallersByKind = map[reflect.Kind]fieldMarshaller{
+        ...
+        reflect.Int:    intMarshaller,
+        reflect.Int8:   intMarshaller,
+        reflect.Int16:  intMarshaller,
+        reflect.Int32:  intMarshaller,
+        reflect.Int64:  intMarshaller,
+        reflect.Uint:   intMarshaller,
+        reflect.Uint8:  intMarshaller,
+        reflect.Uint16: intMarshaller,
+        reflect.Uint32: intMarshaller,
+        reflect.Uint64: intMarshaller,
+        ...
+    }
+
+    marshallersByTag = map[string]fieldMarshaller{
+        ...
+        "integer": intMarshaller,
+        ...
+    }
+    ...
+    typeByTag = map[string]reflect.Type{
+        ...
+        "integer": reflect.TypeOf(0),
+        ...
+    }
+)
+```
+Note that `typeByTag` maps integer type only to `int`. This is a limitation of current PEP version which supports only 1-to-1 mapping. Mapping `typeByTag` should be enhanced to be `map[string][]reflect.Type` and support translation of PDP type to several golang types.
+
+Similarly we need unmarshaller in unmarshal.go:
+```go
+func intUnmarshaller(attr *pb.Attribute, v reflect.Value) error {
+    i, err := strconv.ParseInt(attr.Value, 0, 64)
+    if err != nil {
+        return fmt.Errorf("can't treat \"%s\" value (%s) as integer: %s", attr.Id, attr.Value, err)
+    }
+
+    switch v.Kind() {
+    case reflect.Int:
+        if i < math.MinInt32 || i > math.MaxInt32 {
+            return fmt.Errorf("\"%s\" %d overflows int value", attr.Id, i)
+        }
+
+        v.SetInt(i)
+        return nil
+
+    case reflect.Int8:
+        if i < math.MinInt8 || i > math.MaxInt8 {
+            return fmt.Errorf("\"%s\" %d overflows int8 value", attr.Id, i)
+        }
+
+        v.SetInt(i)
+        return nil
+
+    ...
+    case reflect.Int64:
+        v.SetInt(i)
+        return nil
+
+    case reflect.Uint:
+        if i < 0 || i > math.MaxUint32 {
+            return fmt.Errorf("\"%s\" %d overflows uint value", attr.Id, i)
+        }
+
+        v.SetUint(uint64(i))
+        return nil
+
+    case reflect.Uint8:
+        if i < 0 || i > math.MaxUint8 {
+            return fmt.Errorf("\"%s\" %d overflows uint8 value", attr.Id, i)
+        }
+
+        v.SetUint(uint64(i))
+        return nil
+
+    ...
+    case reflect.Uint64:
+        if i < 0 {
+            return fmt.Errorf("\"%s\" %d overflows uint64 value", attr.Id, i)
+        }
+
+        v.SetUint(uint64(i))
+        return nil
+
+    }
+
+    return fmt.Errorf("can't set value %q of \"%s\" attribute to %s", attr.Value, attr.Id, v.Type().Name())
+}
+```
+Here int and uint values are limited to `MinInt32`, `MaxInt32` and `MaxUint32` because golang specification aren't certain about its size - "The int, uint, and uintptr types are **usually** 32 bits wide on 32-bit systems and 64 bits wide on 64-bit systems". 
+
+It also needs registration in `unmarshallersByType` map:
+```go
+var unmarshallersByType = map[string]fieldUnmarshaller{
+    ...
+    pdp.TypeKeys[pdp.TypeInteger]: intUnmarshaller,
+    ...
 }
 ```
 
