@@ -302,3 +302,124 @@ Changes listed above allow to introduce new type to PDP. However there are sever
 * key types in content - for example `String`, `Address` or `Domain`.
 
 Lets consider types in algorithms. Policy set, policy or rule identifier is a string. Any algorithm (like mapper) which uses string expression to locate particular policy requires very specific checks to be sure that result of embedded expression can be translated to the identifier. Later we can add for example enumration type which is based on some integer type however each value of the enumeration has name and can be used as identifier in mapper expression. In the case mapper requires specific to the enumeration implementation changes to be able to work with it.
+
+## Adding New Expression
+New type and its value added above aren't useful until we have any way to use them. For now they can be used only as part of obligation. Other way to use a type is to pass values or attributes of the type to some expression. In this section we consider adding integer equal expression as an example.
+Any expression should satisfy several criteria:
+* it should implement `Expression` interface;
+* it should have validator of argument list and `makeFunction*` constructor;
+* validator should be registered at `FunctionArgumentValidators`.
+
+There is special class of expressions which are suitable for target clause of policy set, policy and rule. An expression should have following properties which make it target compatible:
+* it should accept exactly two arguments;
+* it should be possible to create index using the expression (later we are going to enhance PDP so it will be able to speed up search of particular rules or policies by converting set of their target expressions to some index).
+
+If new expression satisfies the requirements (and our integer equal expression does) it should have special `makeFunction*` constructor and the constructor should be listed in `TargetCompatibleExpressions` map.
+
+### Expression Definition
+An expression is represented by structure which usually holds list of its arguments. For integer equal example its:
+```go
+type functionIntegerEqual struct {
+    first  Expression
+    second Expression
+}
+```
+We can put the code to expr_integer_equal.go similar to other expressions.
+
+Also we need implement `GetResultType` method and `calculate` method to make it compatible with `Expression` interface. Result of equal expression is always boolean so `GetResultType` is trivial. Method `calculate` uses context to calculate expression arguments then compares resulting integers and returns comparison result as boolean value:
+```go
+func (f functionIntegerEqual) GetResultType() int {
+    return TypeBoolean
+}
+
+func (f functionIntegerEqual) calculate(ctx *Context) (AttributeValue, error) {
+    first, err := ctx.calculateIntegerExpression(f.first)
+    if err != nil {
+        return undefinedValue, bindError(bindError(err, "first argument"), "equal")
+    }
+
+    second, err := ctx.calculateIntegerExpression(f.second)
+    if err != nil {
+        return undefinedValue, bindError(bindError(err, "second argument"), "equal")
+    }
+
+    return MakeBooleanValue(first == second), nil
+}
+```
+To calculate integer expression as an argument of equal function we need help from context (which code placed in context.go file):
+```go
+func (c *Context) calculateIntegerExpression(e Expression) (int64, error) {
+    v, err := e.calculate(c)
+    if err != nil {
+        return 0, err
+    }
+
+    return v.integer()
+}
+```
+
+For now we have several integer expressions which can become argument of equal expression - immediate integer value, getting value of integer attribute, getting value from integer selector.
+
+### Registering Expression
+The integer expression is fully defined but isn't used anywhere. We still need argument validator and constructor in expr_integer_equal.go:
+```go
+func functionIntegerEqualValidator(args []Expression) functionMaker {
+    if len(args) != 2 || args[0].GetResultType() != TypeInteger || args[1].GetResultType() != TypeInteger {
+        return nil
+    }
+
+    return makeFunctionIntegerEqualAlt
+}
+
+func makeFunctionIntegerEqualAlt(args []Expression) Expression {
+    if len(args) != 2 {
+        panic(fmt.Errorf("function \"equal\" for Integer needs exactly two arguments but got %d", len(args)))
+    }
+
+    return functionIntegerEqual{
+        first:  args[0],
+        second: args[1],
+    }
+}
+```
+
+Put validator to expressions map in expression.go file:
+```go
+// FunctionArgumentValidators maps function name to list of validators.
+// For given set of arguments validator returns nil if the function
+// doesn't accept the arguments or function which creates expression based
+// on desired function and set of argument expressions.
+var FunctionArgumentValidators = map[string][]functionArgumentValidator{
+    "equal": {
+        functionStringEqualValidator,
+        functionIntegerEqualValidator,
+    },
+    ...
+}
+```
+
+### Registering Target Compatible Expression
+Changes above make an expression available for rules and policies condition but not for target. For target we need to register in target.go file two arguments constructor:
+```go
+// TargetCompatibleExpressions maps name of expression and types of its
+// arguments to particular expression maker.
+var TargetCompatibleExpressions = map[string]map[int]map[int]twoArgumentsFunctionType{
+    "equal": {
+        ...
+        TypeInteger: {
+            TypeInteger: makeFunctionIntegerEqual,
+        },
+        ...
+    },
+    ...
+}
+```
+And constructor itself goes again to expr_integer_equal.go file:
+```go
+func makeFunctionIntegerEqual(first, second Expression) Expression {
+    return functionIntegerEqual{
+        first:  first,
+        second: second,
+    }
+}
+```
